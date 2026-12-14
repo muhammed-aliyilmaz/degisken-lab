@@ -1,0 +1,2 @@
+streamlit>=1.50
+qrcode[pil]>=7.4
