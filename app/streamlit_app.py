@@ -25,6 +25,12 @@ from i18n import (LANGS, MODE_NAME, TYPE_NAME, examples_text, item_name, option_
 
 HERE = Path(__file__).parent
 ROOM_TTL = 6 * 3600
+# Every rerun of a fragment costs the server about the same CPU whatever it draws (Streamlit overhead),
+# and all sessions share one Python process. So phones rerun rarely: the countdown runs in the browser,
+# the next question is sent during the "get ready" screen and opened by the browser on time, and a tap
+# reruns at once anyway. The single host screen keeps a 1 s rerun.
+PHONE_POLL_S = 2.5
+HOST_POLL_S = 1
 OPT_CLASS = {"nom": "c-nom", "ord": "c-ord", "dis": "c-dis", "con": "c-con",
              "true": "c-ink", "false": "c-paper", "a": "c-paper", "b": "c-paper", "c": "c-paper", "d": "c-paper"}
 LIQUID = {"nom": "var(--nom)", "ord": "var(--ord)", "dis": "var(--dis)", "con": "var(--con)",
@@ -110,22 +116,49 @@ FX_JS = """<script>
    ok: function(){ seq([784, 1175], 0.09, 0.35); },
    no: function(){ seq([330, 247], 0.15, 0.4, 'sawtooth', 0.07); }
  };
+ // countdowns run here: .dl-clock[data-left] = seconds until the question closes when it was drawn
+ var ends = new WeakMap(), shownLast = null;
+ function clocks(snd, phase){
+   var now = performance.now(), up = false;
+   document.querySelectorAll('.dl-clock').forEach(function(el){
+     var d = el.dataset, c = ends.get(el);
+     if (!c || c.src !== d.left) { c = {src: d.left, end: now + 1000 * +d.left}; ends.set(el, c); }
+     var left = Math.max(0, (c.end - now) / 1000), lim = +d.limit, shown = Math.min(lim, Math.ceil(left));
+     var t = el.querySelector('.dl-timer'), f = el.querySelector('.dl-fuse'), i = f && f.querySelector('i');
+     if (t && t.textContent !== String(shown)) t.textContent = shown;
+     if (t) t.classList.toggle('hot', left <= 5);
+     if (f) f.classList.toggle('hot', left <= 5);
+     if (i) i.style.width = (100 * Math.min(1, left / lim)).toFixed(1) + '%';
+     if (phase === 'question' && left <= 0) up = true;
+     if (el.offsetParent && left < lim && shown !== shownLast) {
+       shownLast = shown; if (snd && shown <= 5 && shown > 0) S.tick(); }
+   });
+   document.body.classList.toggle('dl-timeup', up);
+   // gates: the next question is drawn during the intro and shown by the browser when the intro ends
+   document.querySelectorAll('.dl-gate').forEach(function(g){
+     var box = g.closest('[class*="st-key-gate-"]'); if (!box) return;
+     var c = ends.get(g);
+     if (!c || c.src !== g.dataset.left) { c = {src: g.dataset.left, end: now + 1000 * +g.dataset.left}; ends.set(g, c); }
+     var open = now >= c.end;
+     box.classList.toggle(g.dataset.mode === 'show' ? 'dl-held' : 'dl-gone', g.dataset.mode === 'show' ? !open : open);
+   });
+ }
  function check(){
    var el = document.querySelector('.dl-sig'); if (!el) return;
    var d = el.dataset, key = d.phase + '|' + d.q + '|' + (d.fb || ''), snd = d.sound === '1';
+   clocks(snd, d.phase);
    if (key !== last.key) {
-     var first = last.key === undefined; last.key = key; last.rem = null;
+     var first = last.key === undefined; last.key = key;
      if (!first) {
        if (snd && S[d.phase] && !d.fb) S[d.phase]();
        if (d.fb) { if (navigator.vibrate) navigator.vibrate(d.fb === 'ok' ? [45] : [90, 60, 90]);
                    if (snd) (d.fb === 'ok' ? S.ok : S.no)(); }
      }
    }
-   if (d.phase === 'question' && snd && d.rem !== last.rem) { last.rem = d.rem;
-     if (+d.rem <= 5 && +d.rem > 0) S.tick(); }
  }
  new MutationObserver(check).observe(document.body, {subtree: true, childList: true, attributes: true,
-   attributeFilter: ['data-phase', 'data-rem', 'data-q', 'data-fb', 'data-sound']});
+   attributeFilter: ['data-phase', 'data-left', 'data-q', 'data-fb', 'data-sound']});
+ setInterval(check, 100);
 })();
 </script>"""
 
@@ -139,9 +172,13 @@ def esc(s):
 
 
 def signal(room, sound, fb=""):
-    rem = int(room.remaining() + 0.999) if room.phase == "question" else ""
-    md(f'<div class="dl-sig" data-phase="{room.phase}" data-q="{room.qi}" data-rem="{rem}" '
+    md(f'<div class="dl-sig" data-phase="{room.phase}" data-q="{room.qi}" '
        f'data-sound="{1 if sound else 0}" data-fb="{fb}"></div>')
+
+
+def gate(left, mode):
+    """Marker read by FX_JS: 'show' keeps its container hidden for `left` s, 'hide' removes it after."""
+    md(f'<div class="dl-gate" data-left="{left:.2f}" data-mode="{mode}"></div>')
 
 
 # ---------------------------------------------------------------- language + top bar
@@ -242,11 +279,14 @@ def question_html(L, q):
 
 
 def topline_html(L, room, extra=""):
+    """Question bar; the browser counts the clock down from data-left (FX_JS), the server only sets it."""
     q = room.q
-    rem = room.remaining()
+    left = room.question_left()
+    rem = min(q["limit"], left)
     pct = 100 * rem / q["limit"]
     hot = " hot" if rem <= 5 else ""
-    return (f'<div class="dl-top"><span class="dl-chip">{t(L, "q_of", i=room.qi + 1, n=room.n)}</span>'
+    return (f'<div class="dl-top dl-clock" data-left="{left:.2f}" data-limit="{q["limit"]}">'
+            f'<span class="dl-chip">{t(L, "q_of", i=room.qi + 1, n=room.n)}</span>'
             f'<span class="dl-mode">{MODE_NAME[L][q["mode"]]}</span>'
             f'<div class="dl-fuse{hot}"><i style="width:{pct:.0f}%"></i></div>'
             f'<span class="dl-timer num{hot}">{int(rem + 0.999)}</span>{extra}</div>'
@@ -351,11 +391,12 @@ def report_html(L, player):
 def intro_html(L, room, big=False):
     q = room.q
     size = 190 if big else 120
+    gone = INTRO_S - room.remaining_intro()  # redrawn intros continue the bar where it is
     return (f'<div class="dl-intro{" big" if big else ""}">{joje("think", None, size=size)}'
             f'<div><span class="dl-chip">{t(L, "q_of", i=room.qi + 1, n=room.n)}</span>'
             f'<h1>{MODE_NAME[L][q["mode"]]}</h1><p>{t(L, "get_ready")}</p>'
             + (f'<div class="dl-double">{t(L, "double")}</div>' if q.get("double") else "") +
-            f'<div class="dl-count"><i style="animation-duration:{INTRO_S}s"></i></div></div></div>')
+            f'<div class="dl-count"><i style="animation-duration:{INTRO_S}s;animation-delay:-{gone:.2f}s"></i></div></div></div>')
 
 
 # ---------------------------------------------------------------- answer buttons (phone / solo)
@@ -481,7 +522,7 @@ def host_page():
     host_stage(room)
 
 
-@st.fragment(run_every=1)
+@st.fragment(run_every=HOST_POLL_S)
 def host_stage(room):
     L = lang()
     room.tick()
@@ -563,7 +604,7 @@ def host_body(L, room):
 
 
 # ---------------------------------------------------------------- phone screen
-@st.fragment(run_every=1)
+@st.fragment(run_every=PHONE_POLL_S)
 def phone_stage(room, name, solo=False):
     L = lang()
     room.tick()
@@ -582,18 +623,25 @@ def phone_stage(room, name, solo=False):
     if room.phase == "lobby":
         md(f'<div class="dl-wait">{joje("idle", "con", size=130)}<h2>{t(L, "you_in")}</h2>'
            f'<p>{t(L, "lobby_wait")}</p></div>')
-    elif room.phase == "intro":
-        md(intro_html(L, room))
-    elif room.phase == "question":
-        q = room.q
-        md(topline_html(L, room))
-        md(question_html(L, q))
-        mine = room.current_answers().get(name)
-        if mine:
-            md(f'<div class="dl-wait sent">{joje("think", mine[0] if mine[0] in TYPES else None, size=90)}'
-               f'<div><h2>{t(L, "sent")}</h2><p>{esc(option_label(L, q, mine[0]))} · {t(L, "wait_others")}</p></div></div>')
-        else:
-            answer_buttons(L, room, name)
+    elif room.phase in ("intro", "question"):
+        # The question is already drawn during the intro and the browser opens it when the intro ends,
+        # so the phone does not wait for its next rerun to show it.
+        wait = room.remaining_intro()
+        with st.container(key=f"gate-intro-{room.qi}"):
+            gate(wait, "hide")
+            if room.phase == "intro":
+                md(intro_html(L, room))
+        with st.container(key=f"gate-q-{room.qi}"):
+            gate(wait, "show")
+            q = room.q
+            md(topline_html(L, room))
+            md(question_html(L, q))
+            mine = room.current_answers().get(name)
+            if mine:
+                md(f'<div class="dl-wait sent">{joje("think", mine[0] if mine[0] in TYPES else None, size=90)}'
+                   f'<div><h2>{t(L, "sent")}</h2><p>{esc(option_label(L, q, mine[0]))} · {t(L, "wait_others")}</p></div></div>')
+            else:
+                answer_buttons(L, room, name)
     elif room.phase in ("reveal", "board"):
         q = room.q
         md(result_html(L, room, p))
