@@ -87,6 +87,13 @@ class Room:
             return 0
         return max(0.0, self.q["limit"] - (time.time() - self.q_start))
 
+    def question_left(self):
+        """Seconds until the current question closes, the intro included (0 outside intro/question).
+        The phones count down from this in the browser, so they need no rerun to show the clock."""
+        if self.phase == "intro":
+            return self.remaining_intro() + self.q["limit"]
+        return self.remaining()
+
     def current_answers(self):
         return self.answers.get(self.qi, {})
 
@@ -122,9 +129,9 @@ class Room:
             self.answers.setdefault(idx, {})
             self._set("intro")
 
-    def _set(self, phase):
+    def _set(self, phase, at=None):
         self.phase = phase
-        self.phase_t = time.time()
+        self.phase_t = time.time() if at is None else at
         if phase == "question":
             self.q_start = self.phase_t
 
@@ -141,6 +148,7 @@ class Room:
 
     def submit(self, name, option):
         with self.lock:
+            self.tick()  # the question may have opened (or closed) since the last rerun
             if self.phase != "question" or name not in self.players:
                 return False
             ans = self.answers[self.qi]
@@ -150,10 +158,14 @@ class Room:
             return True
 
     def tick(self):
-        """Move phases on: intro ends, time is up or everybody answered, auto advance."""
+        """Move phases on: intro ends, time is up or everybody answered, auto advance.
+
+        Phases follow the clock, not the moment somebody happens to call tick(): the question opens
+        exactly INTRO_S after the intro began, so a late rerun does not shift the timing or speed points.
+        """
         with self.lock:
             if self.phase == "intro" and self.since() >= INTRO_S:
-                self._set("question")
+                self._set("question", self.phase_t + INTRO_S)
             elif self.phase == "reveal" and self.since() >= REVEAL_S:
                 self.show_board()
             if self.phase == "question" and (
