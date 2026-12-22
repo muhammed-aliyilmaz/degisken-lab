@@ -3,6 +3,7 @@
 Run:  streamlit run streamlit_app.py
 Routes (query params): ?role=host  projector screen
                        ?pin=1234   phone (join)  |  ?role=solo  practise alone
+                       ?role=set   practise alone, the same questions for everyone (?set=2 for another set)
 Optional secret: host_password in .streamlit/secrets.toml
 """
 import base64
@@ -31,6 +32,11 @@ ROOM_TTL = 6 * 3600
 # reruns at once anyway. The single host screen keeps a 1 s rerun.
 PHONE_POLL_S = 2.5
 HOST_POLL_S = 1
+# "Same questions for everyone": a question set is fully determined by its seed (bank.build_game draws
+# every random choice from one seeded generator), so set n gives every device the same questions in the
+# same order, table values included. Changing SET_SEED_BASE changes every set.
+SET_SEED_BASE = 1000
+MAX_SET = 9999
 OPT_CLASS = {"nom": "c-nom", "ord": "c-ord", "dis": "c-dis", "con": "c-con",
              "true": "c-ink", "false": "c-paper", "a": "c-paper", "b": "c-paper", "c": "c-paper", "d": "c-paper"}
 LIQUID = {"nom": "var(--nom)", "ord": "var(--ord)", "dis": "var(--dis)", "con": "var(--con)",
@@ -676,13 +682,27 @@ def phone_page():
         phone_stage(room, name)
 
 
-def solo_page():
-    if "solo" not in st.session_state:
-        room = Room("solo", lang())
+def set_code():
+    """Question set from ?set=n (1..MAX_SET), 1 when missing or invalid."""
+    try:
+        n = int(st.query_params.get("set", 1))
+    except ValueError:
+        return 1
+    return n if 1 <= n <= MAX_SET else 1
+
+
+def solo_page(fixed_set=None):
+    """Practise alone: random questions, or with fixed_set the same questions as everybody else."""
+    kind = ("set", fixed_set) if fixed_set else ("random",)
+    if "solo" not in st.session_state or st.session_state.get("solo_kind") != kind:
+        seed = SET_SEED_BASE + fixed_set if fixed_set else None
+        room = Room("solo", lang(), seed=seed)
         room.join("Ben" if lang() == "tr" else "Me", st.session_state.get("avatar", AVATARS[0]))
         room.start()
-        st.session_state.solo = room
+        st.session_state.solo, st.session_state.solo_kind = room, kind
     room = st.session_state.solo
+    if fixed_set:
+        md(f'<div class="dl-set"><span class="dl-chip">{t(lang(), "set_n", n=fixed_set)}</span></div>')
     st.html(FX_JS, unsafe_allow_javascript=True)
     phone_stage(room, next(iter(room.players)), solo=True)
 
@@ -725,6 +745,10 @@ def home_page(pin_default=""):
                 if st.button(t(L, "practise"), icon=":material/school:", type="tertiary", key="go-solo"):
                     st.query_params["role"] = "solo"
                     st.rerun()
+                if st.button(t(L, "practise_set"), icon=":material/format_list_numbered:", type="tertiary",
+                             key="go-set"):
+                    st.query_params["role"] = "set"
+                    st.rerun()
                 if st.button(t(L, "teacher"), icon=":material/cast_for_education:", type="tertiary", key="go-host"):
                     st.query_params["role"] = "host"
                     st.rerun()
@@ -742,5 +766,7 @@ elif role == "play":
     phone_page()
 elif role == "solo":
     solo_page()
+elif role == "set":
+    solo_page(fixed_set=set_code())
 else:
     home_page(pin_default=st.query_params.get("pin", ""))
