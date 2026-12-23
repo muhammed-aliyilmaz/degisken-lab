@@ -1,5 +1,6 @@
 """TR / EN texts. Question text is built here from language-neutral question dicts."""
 from bank import ITEM_BY_ID
+from topics import TAG_NAME, TOPIC_NAME, WEEKS
 
 LANGS = {"tr": "Türkçe", "en": "English"}
 
@@ -11,9 +12,11 @@ TYPE_SHAPE = {"nom": "▲", "ord": "◆", "dis": "●", "con": "■"}
 
 MODE_NAME = {
     "tr": {"box": "Kutuya At", "detective": "Veri Dedektifi", "trap": "Tuzak Soru",
-           "tf": "Doğru / Yanlış", "ladder": "Ölçek Merdiveni"},
+           "tf": "Doğru / Yanlış", "ladder": "Ölçek Merdiveni",
+           "mc": "Hızlı Soru", "case": "Vaka Dosyası"},
     "en": {"box": "Sort It", "detective": "Data Detective", "trap": "Trick Question",
-           "tf": "True / False", "ladder": "Scale Ladder"},
+           "tf": "True / False", "ladder": "Scale Ladder",
+           "mc": "Quick Pick", "case": "Case File"},
 }
 
 RULE = {
@@ -49,7 +52,7 @@ TRAP_NOTE = {
 T = {
     "tr": {
         "app": "Değişken Lab",
-        "tagline": "Değişken türleri üzerine canlı sınıf yarışması",
+        "tagline": "Biyoistatistik üzerine canlı sınıf yarışması",
         "host_card": "Oyunu yönet", "host_desc": "Projeksiyon ekranı. Oda açar, soruları yönetir.",
         "join_card": "Oyuna katıl", "join_desc": "Telefonundan PIN ve takma adla katıl.",
         "solo_card": "Tek başına alıştırma", "solo_desc": "12 soru, kendi hızında.",
@@ -69,7 +72,13 @@ T = {
         "points": "puan", "streak": "seri", "rank": "Sıran", "score": "Puan",
         "why": "Neden?", "answer_is": "Doğru cevap",
         "board": "Sıralama", "final": "Kürsü", "report": "Karnen",
-        "per_type": "Türlere göre doğru sayın", "confused": "En çok karıştırdığın: {a} yerine {b} seçtin ({n} kez).",
+        "per_type": "Türlere göre doğru sayın", "per_topic": "Konulara göre doğru sayın", "confused": "En çok karıştırdığın: {a} yerine {b} seçtin ({n} kez).",
+        "review": "Tekrar bakmaya değer: {g} ({c}/{n}).",
+        "pick_topic": "Konu seç", "pick_lead": "Yalnızca seçtiğin konudan soru gelir. Karışık oyunda her haftadan soru vardır.",
+        "week": "{n}. hafta", "committee": "Komite {n}", "other_topic": "Başka konu", "short_game": "Klasik oyun",
+        "all_right": "Hepsi doğru, harika iş!",
+        "stmt_true": "İfade doğru.", "stmt_false": "İfade yanlış.",
+        "ask_mc": "Doğru seçenek hangisi?", "ask_case": "Oku ve karar ver.",
         "no_confusion": "Belirgin bir karışıklık yok. Harika!",
         "best_streak": "En uzun seri", "total_correct": "Doğru",
         "class_summary": "Sınıf özeti", "hardest": "En zor soru",
@@ -94,7 +103,7 @@ T = {
         "cheer_no_0": "Pes etmek yok!", "cheer_no_1": "Bir sonrakinde!", "cheer_no_2": "Az kaldı!", "cheer_no_3": "Toparlanırsın!", "statement": "İfade", "trap_badge": "TUZAK!", "in_a_row": "üst üste doğru", "double": "Çift puan!", "passed": "{n} kişiyi geçtin!", "breakdown": "Temel {b} · Hız +{s} · Seri +{k}", "tied": "{name} ile berabersin.", "your_answer": "Senin cevabın", "class_right": "Doğru bilen: %{p}", "rank_n": "{n}. sıradasın", "lead": "Zirvedesin!",
         "behind": "Önündeki oyuncu: {name}, {d} puan fazlası var.",
         "auto": "Otomatik ilerle", "sound": "Ses",
-        "home_title": "Değişken türlerini oyunla öğren",
+        "home_title": "Biyoistatistiği oyunla öğren",
         "home_lead": "PIN'i ve takma adını yaz, oyuna katıl.",
         "teacher": "Oyunu yönet (öğretmen)", "practise": "Tek başına alıştır",
         "practise_set": "Herkese aynı sorular", "set_n": "Soru seti {n}",
@@ -104,7 +113,7 @@ T = {
     },
     "en": {
         "app": "Variable Lab",
-        "tagline": "A live classroom quiz on types of variables",
+        "tagline": "A live classroom quiz on biostatistics",
         "host_card": "Host a game", "host_desc": "Projector screen. Opens a room and runs the questions.",
         "join_card": "Join a game", "join_desc": "Join from your phone with the PIN and a nickname.",
         "solo_card": "Practise alone", "solo_desc": "12 questions at your own pace.",
@@ -124,7 +133,13 @@ T = {
         "points": "points", "streak": "streak", "rank": "Your rank", "score": "Score",
         "why": "Why?", "answer_is": "Correct answer",
         "board": "Leaderboard", "final": "Podium", "report": "Your report card",
-        "per_type": "Correct answers by type", "confused": "You confused most: chose {b} instead of {a} ({n} times).",
+        "per_type": "Correct answers by type", "per_topic": "Correct answers by topic", "confused": "You confused most: chose {b} instead of {a} ({n} times).",
+        "review": "Worth another look: {g} ({c}/{n}).",
+        "pick_topic": "Choose a topic", "pick_lead": "Questions come only from the topic you choose. The mixed game has questions from every week.",
+        "week": "Week {n}", "committee": "Committee {n}", "other_topic": "Other topic", "short_game": "Classic game",
+        "all_right": "Everything correct. Great work!",
+        "stmt_true": "The statement is true.", "stmt_false": "The statement is false.",
+        "ask_mc": "Which option is correct?", "ask_case": "Read and decide.",
         "no_confusion": "No clear confusion. Great work!",
         "best_streak": "Best streak", "total_correct": "Correct",
         "class_summary": "Class summary", "hardest": "Hardest question",
@@ -149,7 +164,7 @@ T = {
         "cheer_no_0": "Don't give up!", "cheer_no_1": "Next one is yours!", "cheer_no_2": "So close!", "cheer_no_3": "You'll bounce back!", "statement": "Statement", "trap_badge": "TRAP!", "in_a_row": "in a row", "double": "Double points!", "passed": "You passed {n}!", "breakdown": "Base {b} · Speed +{s} · Streak +{k}", "tied": "You are tied with {name}.", "your_answer": "Your answer", "class_right": "{p}% of the class got it right", "rank_n": "You are #{n}", "lead": "You are in the lead!",
         "behind": "Next up: {name}, {d} points ahead.",
         "auto": "Auto advance", "sound": "Sound",
-        "home_title": "Learn variable types by playing",
+        "home_title": "Learn biostatistics by playing",
         "home_lead": "Enter the PIN and a nickname to join.",
         "teacher": "Host a game (lecturer)", "practise": "Practise alone",
         "practise_set": "Same questions for everyone", "set_n": "Question set {n}",
@@ -165,6 +180,19 @@ def t(lang, key, **kw):
     return s.format(**kw) if kw else s
 
 
+def topic_name(lang, topic, week=True):
+    """"Week 3: Normal distribution ..." (week=False: without the week number)."""
+    name = TOPIC_NAME[lang][topic]
+    return f"{t(lang, 'week', n=WEEKS.index(topic) + 1)}: {name}" if week and topic in WEEKS else name
+
+
+def group_name(lang, group):
+    """Label of a report-card bar: variable type, week or subtopic."""
+    if group in TYPE_NAME[lang]:
+        return TYPE_NAME[lang][group]
+    return topic_name(lang, group) if group in WEEKS else TAG_NAME[lang][group]
+
+
 def item_name(lang, item_id):
     return ITEM_BY_ID[item_id][lang]
 
@@ -178,6 +206,8 @@ def type_lower(lang, ty):
 
 
 def tf_statement(lang, q):
+    if "text" in q:
+        return q["text"]
     ty = type_lower(lang, q["claim"])
     art = "an" if ty[0] in "aeiou" else "a"
     return t(lang, "tf_stmt", name=item_name(lang, q["item"]), type=ty, art=art)
@@ -185,6 +215,8 @@ def tf_statement(lang, q):
 
 def option_label(lang, q, opt):
     """Text on an answer button."""
+    if "labels" in q:
+        return q["labels"][opt]
     if q["mode"] == "tf":
         return t(lang, opt)
     if q["mode"] == "ladder":
@@ -193,16 +225,11 @@ def option_label(lang, q, opt):
     return TYPE_NAME[lang][opt]
 
 
-def correct_label(lang, q):
-    if q["mode"] == "tf":
-        return t(lang, q["answer"])
-    if q["mode"] == "ladder":
-        return q["answer"].upper()
-    return TYPE_NAME[lang][q["type"]]
-
-
 def why_text(lang, q):
     """Title and paragraphs for the 'Why?' card."""
+    if "text" in q:  # weekly question
+        title = t(lang, "stmt_" + q["answer"]) if q["mode"] == "tf" else q["labels"][q["answer"]]
+        return title, [q["why"]]
     it = ITEM_BY_ID[q["item"]]
     name = it[lang]
     ty = q["type"]

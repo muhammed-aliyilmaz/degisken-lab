@@ -5,7 +5,6 @@ A game draws N items per type (default 3 -> 12 questions) and gives each
 item a question mode, so the modes are mixed and balanced.
 Questions are stored language-neutral; the UI renders them in TR or EN.
 """
-import itertools
 import random
 
 TYPES = ["nom", "ord", "dis", "con"]
@@ -172,8 +171,18 @@ def _build_question(rng, it, mode):
     return q
 
 
-def _adjacent_repeats(qs):
-    return sum((a["mode"] == b["mode"]) + (a["type"] == b["type"]) for a, b in zip(qs, qs[1:]))
+def order_questions(rng, qs, repeats):
+    """Random order with few similar neighbours; repeats(a, b) counts what two neighbours share."""
+    def cost(order):
+        return sum(repeats(a, b) for a, b in zip(order, order[1:]))
+    best = qs[:]
+    for _ in range(300):
+        rng.shuffle(qs)
+        if cost(qs) < cost(best):
+            best = qs[:]
+        if cost(best) == 0:
+            break
+    return best
 
 
 def build_game(seed, n_per_type=3, extra_traps=EXTRA_TRAPS):
@@ -193,13 +202,7 @@ def build_game(seed, n_per_type=3, extra_traps=EXTRA_TRAPS):
         if it["type"] not in extra_types:
             extra_types.add(it["type"])
             qs.append(_build_question(rng, it, "trap"))
-    best = qs[:]
-    for _ in range(300):  # random order with few same-mode / same-type neighbours
-        rng.shuffle(qs)
-        if _adjacent_repeats(qs) < _adjacent_repeats(best):
-            best = qs[:]
-        if _adjacent_repeats(best) == 0:
-            break
+    best = order_questions(rng, qs, lambda a, b: (a["mode"] == b["mode"]) + (a["type"] == b["type"]))
     best[-1]["double"] = True  # last question counts double
     return best
 
