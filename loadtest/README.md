@@ -51,6 +51,7 @@ Faydalı seçenekler:
 
 - `--students 40`: öğrenci sayısı.
 - `--questions 14`: oyunun tamamı (varsayılan 4 soru).
+- `--topic w5`: oynanacak konu (`mixed`, `w1` … `w7` ya da `vars`; varsayılan `mixed`).
 - `--headed`: tarayıcıları ekranda gösterir.
 - `--join-window 60`: öğrencilerin kaç saniyeye yayılarak katılacağı.
 

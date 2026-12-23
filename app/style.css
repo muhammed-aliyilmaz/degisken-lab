@@ -468,3 +468,42 @@ h1 a,h2 a,h3 a,[data-testid="stHeaderActionElements"]{display:none !important}
 .burst i svg{width:18px;height:18px}
 @media (max-width:640px){[class*="st-key-av-"] button{height:56px}[class*="st-key-av-"] button::before{width:40px !important;height:46px !important}}
 [class*="st-key-av-"] button[kind="primary"]{border:3px solid var(--ink) !important;background:#FFF6DA !important}
+/* weekly topics: topic page, long question texts, lettered answers, wide report bars */
+.st-key-topics{max-width:1100px;margin:0 auto}
+.st-key-topics .lead{font-size:1.1rem;color:var(--ink-2);margin:0 0 .4rem}
+[class*="st-key-topic-"] button{min-height:3.6rem;border-radius:14px;justify-content:flex-start;padding:.6rem 1.1rem;text-align:left}
+[class*="st-key-topic-"] button p{font-family:var(--display);font-weight:700;font-size:1.08rem;line-height:1.2;text-align:left}
+[class*="st-key-topic-"] button[kind="secondary"]{background:#fff;color:var(--ink);border:3px solid var(--ink)}
+[class*="st-key-topic-"] button[kind="secondary"]:hover{background:#FFF6DA;color:var(--ink)}
+.dl-topic{font-size:2.2rem !important;line-height:1.05;margin:0 0 1rem !important;padding:0 !important;text-wrap:balance}
+.dl-set{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .6rem;font-family:var(--display);color:var(--ink-2)}
+.stApp:has(.dl-fb) .dl-set{color:#fff}
+.dl-card .stmt.long{font-size:1.45rem;line-height:1.2;letter-spacing:-.01em}
+.dl-sheet.multi td:not(:first-child),.dl-sheet.multi th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.dl-sheet.multi th:last-child{background:var(--ink);color:#fff}
+.dl-why .asked{font-weight:700;color:var(--ink);padding-bottom:.6rem;border-bottom:1px solid var(--grid-strong)}
+.dl-why h3 .key{display:inline-grid;place-items:center;width:1.5em;height:1.5em;margin-right:.45rem;border-radius:8px;background:var(--con);color:#fff;font-size:.85em}
+.dl-bar.wide .nm{width:46%;line-height:1.15}
+.st-key-host .dl-card .stmt.long{font-size:2.5rem;line-height:1.15}
+.st-key-host .dl-sheet.multi table{font-size:1.4rem}
+.st-key-host .dl-tile.small{font-size:1.7rem;line-height:1.1;padding:.8rem 1.1rem}
+.st-key-host .dl-why .asked{font-size:1.2rem}
+@media (max-width:640px){
+  .dl-card .stmt.long{font-size:1.15rem;text-wrap:pretty}
+  .dl-topic{font-size:1.6rem !important}
+  .st-key-topics .dl-h{font-size:1.9rem !important}
+  .dl-bar.wide{font-size:.92rem}
+}
+/* lettered answers: left-aligned text; compact on phones so that all four fit under the question */
+:is([class*="st-key-opt-a-"],[class*="st-key-opt-b-"],[class*="st-key-opt-c-"],[class*="st-key-opt-d-"]) button > div{flex:1;justify-content:flex-start;text-align:left}
+:is([class*="st-key-opt-a-"],[class*="st-key-opt-b-"],[class*="st-key-opt-c-"],[class*="st-key-opt-d-"]) button p{line-height:1.12}
+.dl-sheet.multi{overflow-x:auto}
+.dl-sheet table{margin-bottom:0}
+.st-key-host .dl-reveal-q.long{font-size:2rem;line-height:1.12}
+@media (max-width:640px){
+  :is([class*="st-key-opt-a-"],[class*="st-key-opt-b-"],[class*="st-key-opt-c-"],[class*="st-key-opt-d-"]) button{min-height:3.1rem;padding:.35rem .7rem;border-width:2px !important}
+  :is([class*="st-key-grid-mc-"],[class*="st-key-grid-case-"]){gap:.45rem}
+  .dl-set{font-size:.9rem;flex-wrap:nowrap}
+  .dl-set b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .stApp:has(.dl-me) [data-testid="stMainBlockContainer"]:has(.dl-set) > div{gap:.5rem}
+}

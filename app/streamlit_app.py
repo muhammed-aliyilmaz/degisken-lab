@@ -1,9 +1,11 @@
-"""Değişken Lab / Variable Lab: live classroom quiz on types of variables.
+"""Değişken Lab / Variable Lab: live classroom quiz on biostatistics.
 
 Run:  streamlit run streamlit_app.py
 Routes (query params): ?role=host  projector screen
                        ?pin=1234   phone (join)  |  ?role=solo  practise alone
                        ?role=set   practise alone, the same questions for everyone (?set=2 for another set)
+Topic: &topic=mixed | w1 ... w7 | vars (topics.TOPICS). host and solo ask for a topic when it is missing;
+       ?role=set without a topic is the original variable-types set, so links shared earlier still work.
 Optional secret: host_password in .streamlit/secrets.toml
 """
 import base64
@@ -21,8 +23,9 @@ import streamlit as st
 from art import TYPE_COLOR, arrow, confetti, flame, joje, shape, avatar, burst, AVATARS, AVATAR_NAME
 from bank import ITEM_BY_ID, TYPES
 from engine import INTRO_S, REVEAL_S, Room, class_summary, report_card
-from i18n import (LANGS, MODE_NAME, TYPE_NAME, examples_text, item_name, option_label, t, tf_statement,
-                  values, why_text)
+from i18n import (LANGS, MODE_NAME, TYPE_NAME, examples_text, group_name, item_name, option_label, t,
+                  tf_statement, topic_name, values, why_text)
+from topics import COMMITTEES, TOPICS
 
 HERE = Path(__file__).parent
 ROOM_TTL = 6 * 3600
@@ -32,7 +35,7 @@ ROOM_TTL = 6 * 3600
 # reruns at once anyway. The single host screen keeps a 1 s rerun.
 PHONE_POLL_S = 2.5
 HOST_POLL_S = 1
-# "Same questions for everyone": a question set is fully determined by its seed (bank.build_game draws
+# "Same questions for everyone": a question set is fully determined by its seed (topics.build_topic draws
 # every random choice from one seeded generator), so set n gives every device the same questions in the
 # same order, table values included. Changing SET_SEED_BASE changes every set.
 SET_SEED_BASE = 1000
@@ -53,7 +56,7 @@ def registry():
     return {"rooms": {}, "lock": threading.Lock()}
 
 
-def new_room(lang, time_scale=1.0):
+def new_room(lang, topic, time_scale=1.0):
     reg = registry()
     with reg["lock"]:
         now = time.time()
@@ -62,7 +65,7 @@ def new_room(lang, time_scale=1.0):
         pin = str(random.randint(1000, 9999))
         while pin in reg["rooms"]:
             pin = str(random.randint(1000, 9999))
-        reg["rooms"][pin] = Room(pin, lang, time_scale=time_scale)
+        reg["rooms"][pin] = Room(pin, lang, time_scale=time_scale, topic=topic)
         return reg["rooms"][pin]
 
 
@@ -266,11 +269,20 @@ def examples_html(L, q):
     return (f'<p class="ex"><span>{t(L, "examples")}</span>{esc(examples_text(L, q["item"]))}</p>')
 
 
+def table_html(table):
+    head, rows = table
+    tr = "".join("<tr>" + "".join(f"<td>{esc(c)}</td>" for c in row) + "</tr>" for row in rows)
+    return (f'<div class="dl-sheet multi"><table><tr>{"".join(f"<th>{esc(h)}</th>" for h in head)}</tr>'
+            f'{tr}</table></div>')
+
+
 def question_html(L, q):
     mode = q["mode"]
     ask = t(L, "ask_" + mode)
     stamp = ""  # the trap is not announced before answering
-    if mode == "box":
+    if "text" in q:  # weekly question
+        inner = f'<p class="stmt long">{esc(q["text"])}</p>' + (table_html(q["table"]) if q["table"] else "")
+    elif mode == "box":
         inner = f'<h2>{esc(item_name(L, q["item"]))}</h2>{examples_html(L, q)}'
     elif mode in ("detective", "trap"):
         inner = sheet_html(L, q)
@@ -301,6 +313,13 @@ def topline_html(L, room, extra=""):
 
 def why_html(L, q, mascot=True):
     title, parts = why_text(L, q)
+    if "text" in q:
+        # the title is the answer itself; the question is repeated where it is not on the screen already
+        key = f'<b class="key">{q["answer"].upper()}</b>' if "labels" in q else ""
+        asked = "" if mascot else f'<p class="asked">{esc(q["text"])}</p>'
+        jo = f'<div class="why-joje">{joje("party", None, level=0.5, size=96)}</div>' if mascot else ""
+        return (f'<div class="dl-sticker dl-why">{jo}{asked}<p class="q">{t(L, "answer_is")}</p>'
+                f'<h3>{key}{esc(title)}</h3>' + "".join(f"<p>{esc(p)}</p>" for p in parts) + "</div>")
     ps = "".join(f"<p>{esc(p)}</p>" for p in parts)
     ans = q["answer"]
     icon = shape(ans, 18, "#fff" if ans != "dis" else "#14213D") if ans in TYPES else ""
@@ -315,7 +334,7 @@ def why_html(L, q, mascot=True):
 
 
 def reveal_prompt(L, q):
-    if q["mode"] == "tf":
+    if q["mode"] == "tf" or "text" in q:
         return tf_statement(L, q)
     return item_name(L, q["item"])
 
@@ -326,7 +345,7 @@ def tubes_html(L, q, counts):
     for opt in q["options"]:
         n = counts.get(opt, 0)
         cls = "win" if opt == q["answer"] else "dim"
-        if q["mode"] == "ladder":
+        if q["mode"] == "ladder" or "labels" in q:
             label = opt.upper()
         elif opt in TYPES:
             label = shape(opt, 18) + esc(option_label(L, q, opt))
@@ -339,16 +358,17 @@ def tubes_html(L, q, counts):
 
 
 def tiles_html(L, q):
-    cols = 2 if q["mode"] in ("tf", "ladder") else 4
+    lettered = q["mode"] == "ladder" or "labels" in q
+    cols = 2 if q["mode"] == "tf" or lettered else 4
     tiles = []
     for o in q["options"]:
         if o in TYPES:
             icon = shape(o, 34, "#14213D" if o == "dis" else "#fff")
-        elif q["mode"] == "ladder":
+        elif lettered:
             icon = f'<b class="key">{o.upper()}</b>'
         else:
             icon = ""
-        small = " small" if q["mode"] == "ladder" else ""
+        small = " small" if lettered else ""
         tiles.append(f'<div class="dl-tile{small} {OPT_CLASS[o]}">{icon}<span>{esc(option_label(L, q, o))}</span></div>')
     return f'<div class="dl-tiles" style="--cols:{cols}">{"".join(tiles)}</div>'
 
@@ -373,25 +393,37 @@ def board_html(L, room, me=None, top=5, deltas=True):
 
 def bars_html(L, per):
     out = []
-    for ty in TYPES:
-        c, n = per[ty]
+    for g, (c, n) in per.items():
         pct = 100 * c / n if n else 0
-        out.append(f'<div class="dl-bar"><span class="nm">{shape(ty, 16)}{TYPE_NAME[L][ty]}</span>'
-                   f'<span class="tr"><i style="width:{pct:.0f}%;background:var(--{ty})"></i></span>'
+        typed = g in TYPES
+        out.append(f'<div class="dl-bar{"" if typed else " wide"}">'
+                   f'<span class="nm">{shape(g, 16) if typed else ""}{esc(group_name(L, g))}</span>'
+                   f'<span class="tr"><i style="width:{pct:.0f}%;background:var(--{g if typed else "ord"})"></i></span>'
                    f'<span class="v num">{c}/{n}</span></div>')
     return "".join(out)
 
 
-def report_html(L, player):
-    per, top = report_card(player)
+def advice(L, room, per, top):
+    """One line under the bars: the type confusion (variable-types game) or the weakest topic."""
+    if room.topic == "vars":
+        return (t(L, "confused", a=TYPE_NAME[L][top[0][0]], b=TYPE_NAME[L][top[0][1]], n=top[1])
+                if top else t(L, "no_confusion"))
+    played = {g: v for g, v in per.items() if v[1]}
+    g = min(played, key=lambda g: (played[g][0] / played[g][1], -played[g][1]))
+    c, n = played[g]
+    return t(L, "review", g=group_name(L, g), c=c, n=n) if c < n else t(L, "all_right")
+
+
+def report_html(L, room, player):
+    per, top = report_card(player, room.groups)
     correct = sum(h["correct"] for h in player.history)
-    conf = (t(L, "confused", a=TYPE_NAME[L][top[0][0]], b=TYPE_NAME[L][top[0][1]], n=top[1])
-            if top else t(L, "no_confusion"))
+    conf = advice(L, room, per, top)
+    label = t(L, "per_type" if room.topic == "vars" else "per_topic")
     return (f'<div class="dl-sticker dl-rep"><h3>{t(L, "report")}</h3>'
             f'<div class="kpis"><div><b class="num">{player.score}</b><span>{t(L, "score")}</span></div>'
             f'<div><b class="num">{correct}/{len(player.history)}</b><span>{t(L, "total_correct")}</span></div>'
             f'<div><b class="num">{player.best_streak}</b><span>{t(L, "best_streak")}</span></div></div>'
-            f'<p class="lbl">{t(L, "per_type")}</p>{bars_html(L, per)}<p class="conf">{esc(conf)}</p></div>')
+            f'<p class="lbl">{label}</p>{bars_html(L, per)}<p class="conf">{esc(conf)}</p></div>')
 
 
 def intro_html(L, room, big=False):
@@ -414,7 +446,7 @@ def answer_buttons(L, room, name):
         room.submit(name, opt)
 
     with st.container(key=f"grid-{q['mode']}-{room.qi}"):
-        if q["mode"] == "ladder":
+        if q["mode"] == "ladder" or "labels" in q:
             for o in opts:
                 with st.container(key=f"opt-{o}-{room.qi}"):
                     st.button(option_label(L, q, o), key=f"b-{o}-{room.qi}", on_click=send, args=(o,), width="stretch")
@@ -505,6 +537,38 @@ def host_password():
         return None
 
 
+# ---------------------------------------------------------------- topic choice
+def topic_param(default=None):
+    """Topic from ?topic=...; default when missing, None (= ask) when it is not a topic."""
+    topic = st.query_params.get("topic", default)
+    return topic if topic in TOPICS else None
+
+
+def ask_topic():
+    st.query_params["topic"] = "pick"
+
+
+def topic_page():
+    """One button per topic; the choice goes into the address, so a topic can be bookmarked or shared."""
+    L = lang()
+
+    def button(topic, icon, kind="secondary"):
+        with st.container(key=f"topic-{topic}"):
+            st.button(topic_name(L, topic), key=f"tb-{topic}", icon=icon, type=kind, width="stretch",
+                      on_click=lambda: st.query_params.update(topic=topic))
+
+    with st.container(key="topics"):
+        md(f'<h2 class="dl-h">{t(L, "pick_topic")}</h2><p class="lead">{t(L, "pick_lead")}</p>')
+        button("mixed", ":material/shuffle:", "primary")
+        for col, (committee, weeks) in zip(st.columns(len(COMMITTEES), gap="medium"), COMMITTEES):
+            with col:
+                md(f'<p class="lbl">{t(L, "committee", n=committee)}</p>')
+                for w in weeks:
+                    button(w, None)
+        md(f'<p class="lbl">{t(L, "short_game")}</p>')
+        button("vars", ":material/category:")
+
+
 def host_page():
     L = lang()
     pw = host_password()
@@ -516,13 +580,17 @@ def host_page():
                 st.rerun()
             st.error(t(L, "wrong_pw"))
         return
+    topic = topic_param()
+    if topic is None:
+        topic_page()
+        return
     room = get_room(st.session_state.get("host_pin", ""))
-    if room is None:
+    if room is None or room.topic != topic:
         try:
             scale = min(4.0, max(1.0, float(st.query_params.get("tscale", 1))))
         except ValueError:
             scale = 1.0
-        room = new_room(L, scale)
+        room = new_room(L, topic, scale)
         st.session_state.host_pin = room.pin
     st.html(FX_JS, unsafe_allow_javascript=True)
     host_stage(room)
@@ -542,7 +610,8 @@ def host_body(L, room):
         url = lan_join_url(room.pin)
         c1, c2 = st.columns([5, 3], vertical_alignment="center")
         with c1:
-            md(f'<div class="dl-lobby">{joje("idle", "con", size=150)}<div>'
+            md(f'<h2 class="dl-topic">{esc(topic_name(L, room.topic))}</h2>'
+               f'<div class="dl-lobby">{joje("idle", "con", size=150)}<div>'
                f'<p class="lbl">{t(L, "pin")}</p><div class="dl-pin num">{room.pin}</div>'
                f'<p class="hint">{t(L, "lobby_hint")}<br><b>{esc(url)}</b></p></div></div>')
         with c2:
@@ -571,7 +640,7 @@ def host_body(L, room):
             counts = room.counts()
             n_ok, n_all = counts.get(q["answer"], 0), len(room.players)
             share = f'<p class="dl-share">{t(L, "class_right", p=round(100 * n_ok / n_all) if n_all else 0)}</p>'
-            md(f'<div class="dl-reveal-q">{esc(reveal_prompt(L, q))}</div>' + tubes_html(L, q, counts) + share)
+            md(f'<div class="dl-reveal-q{" long" if "text" in q else ""}">{esc(reveal_prompt(L, q))}</div>' + tubes_html(L, q, counts) + share)
         with c2:
             md(why_html(L, q))
             md(f'<div class="dl-soon"><i style="animation-duration:{REVEAL_S}s"></i></div>')
@@ -606,6 +675,7 @@ def host_body(L, room):
                 md(f'<p class="lbl">{t(L, "hardest")} ({c}/{n})</p>' + why_html(L, hq, mascot=False))
         if st.button(t(L, "new_game"), icon=":material/replay:", type="primary", key="host-new"):
             st.session_state.pop("host_pin", None)
+            ask_topic()
             st.rerun(scope="app")
 
 
@@ -628,7 +698,7 @@ def phone_stage(room, name, solo=False):
        f'<span class="num sc"><small>{t(L, "score")}</small> {p.score}</span></div>')
     if room.phase == "lobby":
         md(f'<div class="dl-wait">{joje("idle", "con", size=130)}<h2>{t(L, "you_in")}</h2>'
-           f'<p>{t(L, "lobby_wait")}</p></div>')
+           f'<p><b>{esc(topic_name(L, room.topic))}</b></p><p>{t(L, "lobby_wait")}</p></div>')
     elif room.phase in ("intro", "question"):
         # The question is already drawn during the intro and the browser opens it when the intro ends,
         # so the phone does not wait for its next rerun to show it.
@@ -663,11 +733,15 @@ def phone_stage(room, name, solo=False):
             md(f'<div class="dl-final-me{" top" if rk <= 3 else ""}">{confetti(40, delay=0.6) if rk <= 3 else ""}'
                f'{avatar(p.avatar, 120, "party" if rk <= 3 else "happy")}{medal}'
                f'<h2>{t(L, "rank_n", n=rk)}</h2><p>{t(L, "podium_me") if rk <= 3 else t(L, "well_played")}</p></div>')
-        md(report_html(L, p))
+        md(report_html(L, room, p))
         if not solo:
             md(board_html(L, room, me=name, top=10, deltas=False))
         if solo and st.button(t(L, "play_again"), icon=":material/replay:", type="primary", key="solo-again"):
             st.session_state.pop("solo", None)
+            st.rerun(scope="app")
+        if solo and st.button(t(L, "other_topic"), icon=":material/list:", type="tertiary", key="solo-topic"):
+            st.session_state.pop("solo", None)
+            ask_topic()
             st.rerun(scope="app")
 
 
@@ -693,16 +767,21 @@ def set_code():
 
 def solo_page(fixed_set=None):
     """Practise alone: random questions, or with fixed_set the same questions as everybody else."""
-    kind = ("set", fixed_set) if fixed_set else ("random",)
+    topic = topic_param("vars" if fixed_set else None)
+    if topic is None:
+        topic_page()
+        return
+    kind = (topic, fixed_set)
     if "solo" not in st.session_state or st.session_state.get("solo_kind") != kind:
         seed = SET_SEED_BASE + fixed_set if fixed_set else None
-        room = Room("solo", lang(), seed=seed)
+        room = Room("solo", lang(), seed=seed, topic=topic)
         room.join("Ben" if lang() == "tr" else "Me", st.session_state.get("avatar", AVATARS[0]))
         room.start()
         st.session_state.solo, st.session_state.solo_kind = room, kind
     room = st.session_state.solo
-    if fixed_set:
-        md(f'<div class="dl-set"><span class="dl-chip">{t(lang(), "set_n", n=fixed_set)}</span></div>')
+    L = lang()
+    chip = f'<span class="dl-chip">{t(L, "set_n", n=fixed_set)}</span>' if fixed_set else ""
+    md(f'<div class="dl-set">{chip}<b>{esc(topic_name(L, topic))}</b></div>')
     st.html(FX_JS, unsafe_allow_javascript=True)
     phone_stage(room, next(iter(room.players)), solo=True)
 
@@ -745,9 +824,11 @@ def home_page(pin_default=""):
                 if st.button(t(L, "practise"), icon=":material/school:", type="tertiary", key="go-solo"):
                     st.query_params["role"] = "solo"
                     st.rerun()
+                # every choice below continues with the topic page
                 if st.button(t(L, "practise_set"), icon=":material/format_list_numbered:", type="tertiary",
                              key="go-set"):
                     st.query_params["role"] = "set"
+                    ask_topic()
                     st.rerun()
                 if st.button(t(L, "teacher"), icon=":material/cast_for_education:", type="tertiary", key="go-host"):
                     st.query_params["role"] = "host"

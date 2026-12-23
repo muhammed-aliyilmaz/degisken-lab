@@ -199,7 +199,7 @@ async def host(browser, args, base, sh, start_students):
     await ctx.add_init_script(PROBE)
     page = await ctx.new_page()
     sh.pages["host"] = page
-    await page.goto(f"{base}/?role=host", timeout=90_000)
+    await page.goto(f"{base}/?role=host&topic={args.topic}", timeout=90_000)
     await page.locator(".dl-pin").wait_for(timeout=90_000)
     pin = (await page.locator(".dl-pin").text_content()).strip()
     print(f"Room PIN {pin}: {args.students} students arrive over {args.join_window:.0f} s ...", flush=True)
@@ -366,6 +366,7 @@ async def main():
     ap.add_argument("--url", default="http://localhost:8501", help="app address as students open it")
     ap.add_argument("--students", type=int, default=30)
     ap.add_argument("--questions", type=int, default=4, help="questions to play (the full game is 14)")
+    ap.add_argument("--topic", default="mixed", help="mixed, w1 ... w7 or vars (app/topics.py)")
     ap.add_argument("--join-window", type=float, default=45, help="students arrive over this many seconds")
     ap.add_argument("--lobby-idle", type=float, default=15, help="everybody waits in the lobby this long")
     ap.add_argument("--teacher-delay", type=float, default=5, help="seconds on the leaderboard before Next")

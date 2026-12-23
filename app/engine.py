@@ -12,7 +12,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 
-from bank import TYPES, build_game
+from topics import build_topic, groups_of
 
 MAX_NAME = 16
 INTRO_S = 3.5
@@ -48,6 +48,8 @@ def confusion_of(q, choice):
     """(true_type, chosen_type) when a wrong answer shows a type mix-up, else None."""
     if choice is None or choice == q["answer"]:
         return None
+    if q["type"] is None:  # weekly questions are not about a variable type
+        return None
     if q["mode"] in ("box", "detective", "trap"):
         return (q["type"], choice)
     if q["mode"] == "tf" and choice == "true":  # accepted a wrong claim
@@ -56,12 +58,14 @@ def confusion_of(q, choice):
 
 
 class Room:
-    def __init__(self, pin, lang="tr", n_per_type=3, seed=None, time_scale=1.0):
+    def __init__(self, pin, lang="tr", n_per_type=3, seed=None, time_scale=1.0, topic="vars"):
         self.pin = pin
         self.lang = lang
+        self.topic = topic
         self.created = time.time()
         self.seed = seed if seed is not None else random.randrange(1 << 30)
-        self.questions = build_game(self.seed, n_per_type)
+        self.questions = build_topic(topic, self.seed, n_per_type)
+        self.groups = groups_of(topic, self.questions)
         for q in self.questions:  # time_scale > 1 only for automated tests
             q["limit"] = round(q["limit"] * time_scale)
         self.phase = "lobby"
@@ -191,7 +195,7 @@ class Room:
                 p.score += pts
                 p.last_points = pts
                 p.history.append(dict(qi=self.qi, choice=choice, correct=correct, points=pts, base=b, speed=sp, bonus=sk,
-                                      type=q["type"], mode=q["mode"], confusion=confusion_of(q, choice)))
+                                      group=q["group"], mode=q["mode"], confusion=confusion_of(q, choice)))
             for p in self.players.values():
                 p.delta = before[p.name] - self.rank_of(p.name)
             for i, p in enumerate(self.ranking()):
@@ -214,13 +218,13 @@ class Room:
                 self._set("end")
 
 
-def report_card(player):
-    """Per-type correct counts and the most frequent confusion."""
-    per = {t: [0, 0] for t in TYPES}
+def report_card(player, groups):
+    """Correct counts per group (variable type, subtopic or week) and the most frequent type confusion."""
+    per = {g: [0, 0] for g in groups}
     conf = Counter()
     for h in player.history:
-        per[h["type"]][1] += 1
-        per[h["type"]][0] += h["correct"]
+        per[h["group"]][1] += 1
+        per[h["group"]][0] += h["correct"]
         if h["confusion"]:
             conf[h["confusion"]] += 1
     top = conf.most_common(1)[0] if conf else None
@@ -228,13 +232,13 @@ def report_card(player):
 
 
 def class_summary(room):
-    """Accuracy per type and the hardest question for the host's end screen."""
-    per = {t: [0, 0] for t in TYPES}
+    """Accuracy per group and the hardest question for the host's end screen."""
+    per = {g: [0, 0] for g in room.groups}
     by_q = {}
     for p in room.players.values():
         for h in p.history:
-            per[h["type"]][1] += 1
-            per[h["type"]][0] += h["correct"]
+            per[h["group"]][1] += 1
+            per[h["group"]][0] += h["correct"]
             c, n = by_q.get(h["qi"], (0, 0))
             by_q[h["qi"]] = (c + h["correct"], n + 1)
     hardest = min(by_q, key=lambda k: by_q[k][0] / by_q[k][1]) if by_q else None
